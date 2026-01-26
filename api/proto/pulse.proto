@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package pulse;
+
+// We specify the Go package path where the generated code will live.
+// This puts the generated files into a "gen" folder inside api.
+option go_package = "pulse/api/gen";
+
+// Ingestion is the service responsible for receiving high-volume events.
+service Ingestion {
+  // SendEvent transmits a single telemetry event to the server.
+  rpc SendEvent (EventRequest) returns (EventResponse);
+}
+
+// EventRequest represents a single data point from a device.
+message EventRequest {
+  string device_id = 1;
+  int64 timestamp = 2;
+  float value = 3;
+}
+
+// EventResponse acknowledges that the event was received.
+message EventResponse {
+  bool success = 1;
+}
