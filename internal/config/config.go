@@ -9,11 +9,12 @@ import (
 )
 
 type Config struct {
-	AppPort      string
-	KafkaBrokers []string
-	KafkaTopic   string
-	PprofUrl     string
-	RedisAddr    string
+	AppPort       string
+	KafkaBrokers  []string
+	KafkaTopic    string
+	PprofUrl      string
+	RedisAddr     string
+	ConsumerGroup string
 }
 
 func Load() (*Config, error) {
@@ -46,11 +47,17 @@ func Load() (*Config, error) {
 		redisAddr = "localhost:6379"
 	}
 
+	consumerGroup := os.Getenv("KAFKA_CONSUMER_GRUP")
+	if consumerGroup == "" {
+		consumerGroup = "pulse-group"
+	}
+
 	return &Config{
-		AppPort:      port,
-		KafkaBrokers: brokers,
-		KafkaTopic:   topic,
-		PprofUrl:     pprofUrl,
-		RedisAddr:    redisAddr, // <--- Assign
+		AppPort:       port,
+		KafkaBrokers:  brokers,
+		KafkaTopic:    topic,
+		PprofUrl:      pprofUrl,
+		RedisAddr:     redisAddr,
+		ConsumerGroup: consumerGroup,
 	}, nil
 }
