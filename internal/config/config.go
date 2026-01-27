@@ -13,6 +13,7 @@ type Config struct {
 	KafkaBrokers []string
 	KafkaTopic   string
 	PprofUrl     string
+	RedisAddr    string
 }
 
 func Load() (*Config, error) {
@@ -40,10 +41,16 @@ func Load() (*Config, error) {
 		pprofUrl = "localhost:6060"
 	}
 
+	redisAddr := os.Getenv("REDIS_ADDR")
+	if redisAddr == "" {
+		redisAddr = "localhost:6379"
+	}
+
 	return &Config{
 		AppPort:      port,
 		KafkaBrokers: brokers,
 		KafkaTopic:   topic,
 		PprofUrl:     pprofUrl,
+		RedisAddr:    redisAddr, // <--- Assign
 	}, nil
 }
