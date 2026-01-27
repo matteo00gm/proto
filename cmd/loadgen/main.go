@@ -93,12 +93,19 @@ func runWorker(ctx context.Context, client pb.IngestionClient, id int, success, 
 			// Update the timestamp for the new request.
 			req.Timestamp = time.Now().UnixMicro()
 
-			_, err := client.SendEvent(context.Background(), req)
+			resp, err := client.SendEvent(context.Background(), req)
+
 			if err != nil {
 				atomic.AddUint64(failure, 1)
-			} else {
-				atomic.AddUint64(success, 1)
+				continue
 			}
+
+			if !resp.Success {
+				atomic.AddUint64(failure, 1)
+				continue
+			}
+
+			atomic.AddUint64(success, 1)
 		}
 	}
 }

@@ -51,10 +51,9 @@ func (s *IngestionService) SendEvent(ctx context.Context, in *pb.EventRequest) (
 	// If the channel is full, we drop the message to save the server from crashing.
 	select {
 	case s.producer.Input() <- msg:
-		// Success!
+		return &pb.EventResponse{Success: true}, nil
 	default:
 		s.logger.Warn("kafka buffer full - dropping message")
+		return &pb.EventResponse{Success: false}, nil
 	}
-
-	return &pb.EventResponse{Success: true}, nil
 }

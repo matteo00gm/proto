@@ -1,5 +1,7 @@
 .PHONY: proto run-server run-loadgen
 
+PPROF_URl ?= http://localhost:6060
+
 # Generates Go code from the Protocol Buffer definitions.
 # It creates the 'api/gen' directory if it does not exist.
 proto:
@@ -11,15 +13,24 @@ proto:
 
 # Runs the gRPC server.
 run-server:
-	go run cmd/server/main.go
+	@echo "Building Server..."
+	go build -o server.exe ./cmd/server/main.go
+	@echo "Starting Server..."
+	.\server.exe
+	
+run-consumer:
+	@echo "Building Processor..."
+	go build -o processor.exe ./cmd/processor/main.go
+	@echo "Starting Processor..."
+	.\processor.exe
 
-# Runs the load generator with default settings (10 workers, 5 seconds).
-run-loadgen:
-	go run cmd/loadgen/main.go -workers 10 -duration 20s
+run-producer:
+	@echo "Building Load Generator..."
+	go build -o loadgen.exe ./cmd/loadgen/main.go
+	@echo "Firing Cannon..."
+	.\loadgen.exe -workers 10 -duration 20s
 
 # check cpu usage
-PPROF_URl ?= http://localhost:6060
-
 run-pprof:
 	@echo "Profiling pprof on $(PPROF_URl)..."
 	go tool pprof -top -seconds 5 $(PPROF_URl)/debug/pprof/profile

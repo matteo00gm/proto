@@ -16,9 +16,12 @@ func NewProducer(brokers []string) (sarama.AsyncProducer, error) {
 	config.Producer.Return.Successes = false
 	config.Producer.Return.Errors = true
 
-	// High-throughput Batching
+	// High-throughput Batching: Send every 500ms, or 100ms or when we have 1MB of data in memory
 	config.Producer.Flush.Messages = 500
 	config.Producer.Flush.Frequency = 100 * time.Millisecond
+	config.Producer.Flush.Bytes = 1024 * 1024
+
+	config.ChannelBufferSize = 2000
 
 	// Compression Commented out for local
 	// config.Producer.Compression = sarama.CompressionSnappy

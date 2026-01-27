@@ -1,3 +1,6 @@
 api/gen/
 
 redis_data
+loadgen.exe
+processor.exe
+server.exe
