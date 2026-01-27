@@ -1,13 +1,18 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"syscall"
 
 	pb "pulse/api/gen"
+	"pulse/internal/config"
+	"pulse/internal/kafka"
 	"pulse/internal/service"
 
 	"google.golang.org/grpc"
@@ -17,12 +22,41 @@ func main() {
 	// Configure structured JSON logging.
 	// This is standard for modern Go applications as it is machine-readable.
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
 
-	// Define the port to listen on.
-	port := ":50051"
-	listener, err := net.Listen("tcp", port)
+	cfg, err := config.Load()
 	if err != nil {
-		logger.Error("failed to bind port", "port", port, "error", err)
+		logger.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+
+	// http server for pprof
+	go func() {
+		logger.Info("starting pprof server", "addr", "localhost:6060")
+		if err := http.ListenAndServe("localhost:6060", nil); err != nil {
+			logger.Error("pprof failed", "error", err)
+		}
+	}()
+
+	//kafka producer
+	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
+	if err != nil {
+		logger.Error("failed to initialize kafka", "error", err)
+		os.Exit(1)
+	}
+	defer producer.Close()
+
+	// handle producer errors
+	go func() {
+		for err := range producer.Errors() {
+			logger.Error("kafka write error", "err", err)
+		}
+	}()
+
+	addr := fmt.Sprintf(":%s", cfg.AppPort)
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		logger.Error("failed to listen", "error", err)
 		os.Exit(1)
 	}
 
@@ -30,7 +64,7 @@ func main() {
 	grpcServer := grpc.NewServer()
 
 	// Initialize our business logic service and register it with the gRPC server.
-	svc := service.NewIngestionService(logger)
+	svc := service.NewIngestionService(logger, producer, cfg.KafkaTopic)
 	pb.RegisterIngestionServer(grpcServer, svc)
 
 	// Create a channel to listen for OS signals (like Ctrl+C or Docker stop).
@@ -40,7 +74,7 @@ func main() {
 
 	// Start the server in a separate goroutine so it doesn't block the main thread.
 	go func() {
-		logger.Info("starting gRPC server", "address", port)
+		logger.Info("starting gRPC server", "address", addr)
 		if err := grpcServer.Serve(listener); err != nil {
 			logger.Error("server failed", "error", err)
 		}

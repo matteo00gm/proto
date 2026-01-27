@@ -2,32 +2,59 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 
 	pb "pulse/api/gen"
+
+	"github.com/IBM/sarama"
 )
 
 // IngestionService implements the gRPC IngestionServer interface.
 // It holds necessary dependencies, such as a logger.
 type IngestionService struct {
 	pb.UnimplementedIngestionServer
-	logger *slog.Logger
+	logger   *slog.Logger
+	producer sarama.AsyncProducer //kafka producer
+	topic    string
 }
 
 // NewIngestionService creates a new instance of the service.
 // This factory pattern allows us to inject dependencies like the logger.
-func NewIngestionService(logger *slog.Logger) *IngestionService {
+func NewIngestionService(logger *slog.Logger, producer sarama.AsyncProducer, topic string) *IngestionService {
 	return &IngestionService{
-		logger: logger,
+		logger:   logger,
+		producer: producer,
+		topic:    topic,
 	}
 }
 
 // SendEvent handles the incoming gRPC request.
 func (s *IngestionService) SendEvent(ctx context.Context, in *pb.EventRequest) (*pb.EventResponse, error) {
-	// In a high-throughput scenario, logging every request is expensive.
-	// We will keep this log for now to verify functionality, but we will
-	// remove or sample it when we move to high-load testing.
-	s.logger.Info("processed event", "device_id", in.DeviceId, "value", in.Value)
+	// turn the Go Struct into bytes. JSON is easiest for now.
+	data, err := json.Marshal(in)
+	if err != nil {
+		s.logger.Error("failed to marshal", "error", err)
+		return nil, err
+	}
+
+	// Create the message
+	msg := &sarama.ProducerMessage{
+		Topic: s.topic,
+		// ensure all events from "device-1" go to the same partition.
+		Key:   sarama.StringEncoder(in.DeviceId),
+		Value: sarama.ByteEncoder(data),
+	}
+
+	// Non-Blocking Send
+	// We do NOT wait for Kafka to respond. We dump it into a Go Channel.
+	// If the channel is full, we drop the message to save the server from crashing.
+	select {
+	case s.producer.Input() <- msg:
+		// Success!
+	default:
+		s.logger.Warn("kafka buffer full - dropping message")
+	}
 
 	return &pb.EventResponse{Success: true}, nil
 }
