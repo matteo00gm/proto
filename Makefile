@@ -15,4 +15,11 @@ run-server:
 
 # Runs the load generator with default settings (10 workers, 5 seconds).
 run-loadgen:
-	go run cmd/loadgen/main.go -workers 10 -duration 5s
+	go run cmd/loadgen/main.go -workers 10 -duration 20s
+
+# check cpu usage
+PPROF_URl ?= http://localhost:6060
+
+run-pprof:
+	@echo "Profiling pprof on $(PPROF_URl)..."
+	go tool pprof -top -seconds 5 $(PPROF_URl)/debug/pprof/profile

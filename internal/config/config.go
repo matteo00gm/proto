@@ -12,6 +12,7 @@ type Config struct {
 	AppPort      string
 	KafkaBrokers []string
 	KafkaTopic   string
+	PprofUrl     string
 }
 
 func Load() (*Config, error) {
@@ -34,9 +35,15 @@ func Load() (*Config, error) {
 		topic = "pulse_events"
 	}
 
+	pprofUrl := os.Getenv("PPROF_URL")
+	if pprofUrl == "" {
+		pprofUrl = "localhost:6060"
+	}
+
 	return &Config{
 		AppPort:      port,
 		KafkaBrokers: brokers,
 		KafkaTopic:   topic,
+		PprofUrl:     pprofUrl,
 	}, nil
 }

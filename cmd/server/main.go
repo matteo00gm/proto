@@ -32,8 +32,10 @@ func main() {
 
 	// http server for pprof
 	go func() {
-		logger.Info("starting pprof server", "addr", "localhost:6060")
-		if err := http.ListenAndServe("localhost:6060", nil); err != nil {
+		addr := cfg.PprofUrl
+		logger.Info("Starting pprof server", "addr", addr)
+
+		if err := http.ListenAndServe(addr, nil); err != nil {
 			logger.Error("pprof failed", "error", err)
 		}
 	}()
