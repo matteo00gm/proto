@@ -12,10 +12,8 @@ type Config struct {
 	AppPort       string
 	KafkaBrokers  []string
 	KafkaTopic    string
-	PprofUrl      string
 	RedisUrl      string
 	ConsumerGroup string
-	StatsUrl      string
 }
 
 func Load() (*Config, error) {
@@ -30,19 +28,15 @@ func Load() (*Config, error) {
 
 	port := getEnv("APP_PORT", "50051")
 	topic := getEnv("KAFKA_TOPIC", "pulse_events")
-	pprofUrl := getEnv("PPROF_URL", "localhost:6060")
 	redisUrl := getEnv("REDIS_URL", "localhost:6379")
 	consumerGroup := getEnv("KAFKA_CONSUMER_GRUP", "pulse-group")
-	statsUrl := getEnv("STATS_URL", ":8080")
 
 	return &Config{
 		AppPort:       port,
 		KafkaBrokers:  brokers,
 		KafkaTopic:    topic,
-		PprofUrl:      pprofUrl,
 		RedisUrl:      redisUrl,
 		ConsumerGroup: consumerGroup,
-		StatsUrl:      statsUrl,
 	}, nil
 }
 

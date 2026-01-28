@@ -39,38 +39,3 @@ func (r *RedisStore) Incr(ctx context.Context, deviceID string) error {
 func (r *RedisStore) Close() error {
 	return r.client.Close()
 }
-
-func (r *RedisStore) GetStats(ctx context.Context) (map[string]int64, error) {
-	// in a massive production DB with millions of keys, use 'Scan' instead of 'Keys'.
-	// For this project size, 'Keys' is faster and perfectly safe.
-	keys, err := r.client.Keys(ctx, "count:*").Result()
-	if err != nil {
-		return nil, err
-	}
-
-	stats := make(map[string]int64)
-
-	// Fetch values for all found keys
-	// Pipeline optimization: Send all GET commands in one network batch
-	pipe := r.client.Pipeline()
-	cmdMap := make(map[string]*redis.StringCmd)
-
-	for _, key := range keys {
-		cmdMap[key] = pipe.Get(ctx, key)
-	}
-
-	// Execute the batch
-	if _, err := pipe.Exec(ctx); err != nil {
-		return nil, err
-	}
-
-	// Unpack results
-	for key, cmd := range cmdMap {
-		val, err := cmd.Int64()
-		if err == nil {
-			stats[key] = val
-		}
-	}
-
-	return stats, nil
-}

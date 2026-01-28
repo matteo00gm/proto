@@ -39,6 +39,8 @@ services:
     container_name: server
     ports:
       - "50051:50051"
+      # Expose Metrics/Pprof port
+      - "2112:2112" 
     environment:
       - KAFKA_BROKERS=kafka:29092
       - KAFKA_TOPIC=pulse-events
@@ -54,7 +56,7 @@ services:
         SERVICE: processor
     container_name: processor
     ports:
-      - "8080:8080" # Stats API
+      - "2113:2112" 
     environment:
       - KAFKA_BROKERS=kafka:29092
       - KAFKA_TOPIC=pulse-events
@@ -72,11 +74,36 @@ services:
         SERVICE: loadgen
     container_name: loadgen
     # we run the loadgen on demand
-    profiles: ["tools"] 
+    profiles: ["tools"]
     environment:
       - SERVER_ADDR=server:50051
       - WORKERS=5
       - DURATION=30s
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090" # Prometheus UI
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+    depends_on:
+      - server
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000" # Grafana Dashboard
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
   redis_data:
+  grafana_data:

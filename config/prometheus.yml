@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # gRPC Server
+  - job_name: 'pulse-server'
+    static_configs:
+      - targets: ['server:2112']
+
+  # Kafka Processor
+  - job_name: 'pulse-processor'
+    static_configs:
+      - targets: ['processor:2112'] 
+
+  # Prometheus
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']

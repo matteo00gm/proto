@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
-	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +11,7 @@ import (
 	pb "pulse/api/gen"
 	"pulse/internal/config"
 	"pulse/internal/kafka"
+	"pulse/internal/observability"
 	"pulse/internal/service"
 
 	"google.golang.org/grpc"
@@ -30,16 +29,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// http server for pprof
-	go func() {
-		addr := cfg.PprofUrl
-		logger.Info("Starting pprof server", "addr", addr)
-
-		if err := http.ListenAndServe(addr, nil); err != nil {
-			logger.Error("pprof failed", "error", err)
-		}
-	}()
-
 	//kafka producer
 	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
 	if err != nil {
@@ -55,19 +44,32 @@ func main() {
 		}
 	}()
 
+	// Start Prometeus setup
+	// interceptors automatically measure traffic
+	unaryInt, streamInt := observability.GetInterceptors()
+
+	// create gRPC server with injected interceptors
+	grpcServer := grpc.NewServer(
+		grpc.UnaryInterceptor(unaryInt),
+		grpc.StreamInterceptor(streamInt),
+	)
+
+	observability.RegisterPrometheus(grpcServer)
+
+	// start http server for Prometheus
+	observability.StartMetricsServer(":2112", nil, logger)
+	// End Prometeus setup
+
+	// Initialize our business logic service and register it with the gRPC server.
+	ingestionService := service.NewIngestionService(logger, producer, cfg.KafkaTopic)
+	pb.RegisterIngestionServer(grpcServer, ingestionService)
+
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		logger.Error("failed to listen", "error", err)
 		os.Exit(1)
 	}
-
-	// Create a new gRPC server instance.
-	grpcServer := grpc.NewServer()
-
-	// Initialize our business logic service and register it with the gRPC server.
-	svc := service.NewIngestionService(logger, producer, cfg.KafkaTopic)
-	pb.RegisterIngestionServer(grpcServer, svc)
 
 	// Create a channel to listen for OS signals (like Ctrl+C or Docker stop).
 	// This ensures we can shut down the server cleanly.

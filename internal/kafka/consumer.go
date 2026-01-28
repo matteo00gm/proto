@@ -8,6 +8,7 @@ import (
 	pb "pulse/api/gen"
 
 	"github.com/IBM/sarama"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func NewConsumerGroup(brokers []string, groupID string) (sarama.ConsumerGroup, error) {
@@ -20,8 +21,17 @@ func NewConsumerGroup(brokers []string, groupID string) (sarama.ConsumerGroup, e
 }
 
 type ConsumerHandler struct {
-	Store  *storage.RedisStore
-	Logger *slog.Logger
+	Store   *storage.RedisStore
+	Logger  *slog.Logger
+	Counter prometheus.Counter
+}
+
+func NewConsumerHandler(store *storage.RedisStore, logger *slog.Logger, counter prometheus.Counter) *ConsumerHandler {
+	return &ConsumerHandler{
+		Store:   store,
+		Logger:  logger,
+		Counter: counter,
+	}
 }
 
 func (h *ConsumerHandler) Setup(_ sarama.ConsumerGroupSession) error   { return nil }
@@ -48,6 +58,9 @@ func (h *ConsumerHandler) ConsumeClaim(session sarama.ConsumerGroupSession, clai
 			if err := h.Store.Incr(session.Context(), event.DeviceId); err != nil {
 				h.Logger.Error("failed to increment redis", "error", err)
 			}
+
+			// Increment the Prometheus counter
+			h.Counter.Inc()
 
 			// mark the message as done for sarama to commit the offset in batch
 			session.MarkMessage(msg, "")

@@ -7,9 +7,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"pulse/internal/api"
 	"pulse/internal/config"
 	"pulse/internal/kafka"
+	"pulse/internal/observability"
 	"pulse/internal/storage"
 )
 
@@ -24,6 +24,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	logger.Info("Starting Processor",
+		"brokers", cfg.KafkaBrokers,
+		"topic", cfg.KafkaTopic,
+		"redis", cfg.RedisUrl,
+	)
+
 	// Connect to Redis
 	store, err := storage.NewRedisStore(cfg.RedisUrl)
 	if err != nil {
@@ -32,8 +38,10 @@ func main() {
 	}
 	defer store.Close()
 
-	srv := api.NewServer(cfg.StatsUrl, store, logger)
-	go srv.Start()
+	observability.StartMetricsServer(":2112", store, logger)
+
+	// Create the custom counter
+	eventsCounter := observability.NewProcessorMetrics()
 
 	// Create Kafka Consumer Group
 	group, err := kafka.NewConsumerGroup(cfg.KafkaBrokers, cfg.ConsumerGroup)
@@ -44,10 +52,7 @@ func main() {
 	defer group.Close()
 
 	// Define the logic that runs for every message.
-	handler := &kafka.ConsumerHandler{
-		Store:  store,
-		Logger: logger,
-	}
+	handler := kafka.NewConsumerHandler(store, logger, eventsCounter)
 
 	// Run the Loop until user stops it
 	ctx, cancel := context.WithCancel(context.Background())
@@ -62,7 +67,7 @@ func main() {
 		cancel() // Stop the loop
 	}()
 
-	logger.Info("Processor started", "topic", cfg.KafkaTopic)
+	logger.Info("Consumer started", "topic", cfg.KafkaTopic)
 
 	// The Consume loop recreates the session if a rebalance happens.
 	for {
