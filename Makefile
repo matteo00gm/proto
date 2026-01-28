@@ -1,36 +1,24 @@
-.PHONY: proto run-server run-loadgen
+.PHONY: up down logs run-loadgen proto
 
-PPROF_URl ?= http://localhost:6060
-
-# Generates Go code from the Protocol Buffer definitions.
-# It creates the 'api/gen' directory if it does not exist.
+# Generate Proto code (Still runs locally on Windows, requires protoc installed)
 proto:
-	@echo "Generating Protobuf code..."
-	if not exist api\gen mkdir api\gen
-	protoc --go_out=. --go_opt=module=pulse \
-	       --go-grpc_out=. --go-grpc_opt=module=pulse \
-	       api/proto/pulse.proto
+	protoc --go_out=. --go_opt=module=pulse --go-grpc_out=. --go-grpc_opt=module=pulse api/proto/pulse.proto
 
-# Runs the gRPC server.
-run-server:
-	@echo "Building Server..."
-	go build -o server.exe ./cmd/server/main.go
-	@echo "Starting Server..."
-	.\server.exe
-	
-run-consumer:
-	@echo "Building Processor..."
-	go build -o processor.exe ./cmd/processor/main.go
-	@echo "Starting Processor..."
-	.\processor.exe
+# Start the full platform (Server, Processor, Kafka, Redis)
+up:
+	@echo "Starting platform..."
+	docker compose up -d --build server processor kafka redis
 
-run-producer:
-	@echo "Building Load Generator..."
-	go build -o loadgen.exe ./cmd/loadgen/main.go
-	@echo "Firing Cannon..."
-	.\loadgen.exe -workers 10 -duration 20s
+# Stop everything and remove containers
+down:
+	@echo "Stopping platform..."
+	docker compose down
 
-# check cpu usage
-run-pprof:
-	@echo "Profiling pprof on $(PPROF_URl)..."
-	go tool pprof -top -seconds 5 $(PPROF_URl)/debug/pprof/profile
+# Tail logs for all services
+logs:
+	docker compose logs -f
+
+# Run the Load Generator (The Cannon)
+run-loadgen:
+	@echo "Firing Load Generator..."
+	docker compose run --rm loadgen

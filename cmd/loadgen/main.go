@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -17,17 +16,20 @@ import (
 )
 
 func main() {
-	// Parse command-line arguments to allow easy tuning of the test.
-	workers := flag.Int("workers", 10, "number of concurrent worker routines")
-	duration := flag.Duration("duration", 5*time.Second, "duration of the test")
-	serverAddr := flag.String("addr", "localhost:50051", "server address")
-	flag.Parse()
+
+	serverAddr := os.Getenv("SERVER_ADDR")
+	if serverAddr == "" {
+		serverAddr = "localhost:50051"
+	}
+
+	workers := 5
+	duration := 10 * time.Second
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
 	// Establish a single gRPC connection.
 	// gRPC is designed to multiplex many concurrent requests over one TCP connection.
-	conn, err := grpc.NewClient(*serverAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(serverAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		logger.Error("failed to connect to server", "error", err)
 		os.Exit(1)
@@ -36,7 +38,7 @@ func main() {
 
 	client := pb.NewIngestionClient(conn)
 
-	logger.Info("starting load test", "workers", *workers, "duration", *duration)
+	logger.Info("starting load test", "workers", workers, "duration", duration)
 
 	// Use atomic integers for counters to avoid race conditions.
 	var successCount uint64
@@ -47,13 +49,13 @@ func main() {
 
 	// Create a context that will cancel automatically after the specified duration.
 	// This signals all workers to stop.
-	ctx, cancel := context.WithTimeout(context.Background(), *duration)
+	ctx, cancel := context.WithTimeout(context.Background(), duration)
 	defer cancel()
 
 	start := time.Now()
 
 	// Launch the worker pool.
-	for i := 0; i < *workers; i++ {
+	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()

@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"pulse/internal/api"
 	"pulse/internal/config"
 	"pulse/internal/kafka"
 	"pulse/internal/storage"
@@ -24,15 +25,18 @@ func main() {
 	}
 
 	// Connect to Redis
-	store, err := storage.NewRedisStore(cfg.RedisAddr)
+	store, err := storage.NewRedisStore(cfg.RedisUrl)
 	if err != nil {
 		logger.Error("failed to connect to redis", "error", err)
 		os.Exit(1)
 	}
 	defer store.Close()
 
+	srv := api.NewServer(cfg.StatsUrl, store, logger)
+	go srv.Start()
+
 	// Create Kafka Consumer Group
-	group, err := kafka.NewConsumerGroup(cfg.KafkaBrokers, "pulse-group")
+	group, err := kafka.NewConsumerGroup(cfg.KafkaBrokers, cfg.ConsumerGroup)
 	if err != nil {
 		logger.Error("failed to create kafka consumer", "error", err)
 		os.Exit(1)
