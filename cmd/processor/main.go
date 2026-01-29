@@ -27,8 +27,18 @@ func main() {
 	logger.Info("Starting Processor",
 		"brokers", cfg.KafkaBrokers,
 		"topic", cfg.KafkaTopic,
+		"dlqTopic", cfg.KafkaDlqTopic,
 		"redis", cfg.RedisUrl,
 	)
+
+	// Kafka Setup
+	consumerGroup, dlqProducer, err := kafka.InitProcessor(cfg.KafkaBrokers, cfg.KafkaConsumerGroup, cfg.KafkaDlqTopic, logger)
+	if err != nil {
+		logger.Error("Kafka initialization failed", "error", err)
+		os.Exit(1)
+	}
+	defer consumerGroup.Close()
+	defer dlqProducer.Close()
 
 	// Connect to Redis
 	store, err := storage.NewRedisStore(cfg.RedisUrl)
@@ -38,26 +48,18 @@ func main() {
 	}
 	defer store.Close()
 
-	observability.StartMetricsServer(":2112", store, logger)
-
+	// Start Metrics Server for Prometheus
+	observability.StartMetricsServer(cfg.MetricsPort, store, logger)
 	// Create the custom counter
 	eventsCounter := observability.NewProcessorMetrics()
 
-	// Create Kafka Consumer Group
-	group, err := kafka.NewConsumerGroup(cfg.KafkaBrokers, cfg.ConsumerGroup)
-	if err != nil {
-		logger.Error("failed to create kafka consumer", "error", err)
-		os.Exit(1)
-	}
-	defer group.Close()
-
 	// Define the logic that runs for every message.
-	handler := kafka.NewConsumerHandler(store, logger, eventsCounter)
+	handler := kafka.NewConsumerHandler(store, logger, eventsCounter, dlqProducer, cfg.KafkaDlqTopic)
 
 	// Run the Loop until user stops it
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// Handle Ctrl+C for graceful shutdown
+	// Handle shutdown gracefully
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
@@ -68,15 +70,5 @@ func main() {
 	}()
 
 	logger.Info("Consumer started", "topic", cfg.KafkaTopic)
-
-	// The Consume loop recreates the session if a rebalance happens.
-	for {
-		if err := group.Consume(ctx, []string{cfg.KafkaTopic}, handler); err != nil {
-			logger.Error("consume loop error", "error", err)
-		}
-		// If context is canceled (Ctrl+C), break the loop
-		if ctx.Err() != nil {
-			break
-		}
-	}
+	kafka.RunConsumerLoop(ctx, consumerGroup, cfg.KafkaTopic, handler, logger)
 }

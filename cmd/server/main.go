@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -57,15 +56,14 @@ func main() {
 	observability.RegisterPrometheus(grpcServer)
 
 	// start http server for Prometheus
-	observability.StartMetricsServer(":2112", nil, logger)
+	observability.StartMetricsServer(cfg.MetricsPort, nil, logger)
 	// End Prometeus setup
 
 	// Initialize our business logic service and register it with the gRPC server.
 	ingestionService := service.NewIngestionService(logger, producer, cfg.KafkaTopic)
 	pb.RegisterIngestionServer(grpcServer, ingestionService)
 
-	addr := fmt.Sprintf(":%s", cfg.AppPort)
-	listener, err := net.Listen("tcp", addr)
+	listener, err := net.Listen("tcp", cfg.AppPort)
 	if err != nil {
 		logger.Error("failed to listen", "error", err)
 		os.Exit(1)
@@ -78,7 +76,7 @@ func main() {
 
 	// Start the server in a separate goroutine so it doesn't block the main thread.
 	go func() {
-		logger.Info("starting gRPC server", "address", addr)
+		logger.Info("starting gRPC server", "address", cfg.AppPort)
 		if err := grpcServer.Serve(listener); err != nil {
 			logger.Error("server failed", "error", err)
 		}

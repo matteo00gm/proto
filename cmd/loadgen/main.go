@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math/rand"
 	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	pb "pulse/api/gen"
+	"pulse/internal/config"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -17,19 +19,25 @@ import (
 
 func main() {
 
-	serverAddr := os.Getenv("SERVER_ADDR")
-	if serverAddr == "" {
-		serverAddr = "localhost:50051"
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+
+	// Load Envs
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Error("failed to load config", "error", err)
+		os.Exit(1)
 	}
 
-	workers := 5
-	duration := 10 * time.Second
-
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	// Duration requires parsing strings like "30s", "1m", "500ms"
+	duration, err := time.ParseDuration(cfg.DurationStr)
+	if err != nil {
+		logger.Warn("Invalid DURATION format, defaulting to 30s", "input", cfg.DurationStr, "error", err)
+		duration = 30 * time.Second
+	}
 
 	// Establish a single gRPC connection.
 	// gRPC is designed to multiplex many concurrent requests over one TCP connection.
-	conn, err := grpc.NewClient(serverAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(cfg.ServerAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		logger.Error("failed to connect to server", "error", err)
 		os.Exit(1)
@@ -38,7 +46,7 @@ func main() {
 
 	client := pb.NewIngestionClient(conn)
 
-	logger.Info("starting load test", "workers", workers, "duration", duration)
+	logger.Info("starting load test", "workers", cfg.Workers, "duration", duration)
 
 	// Use atomic integers for counters to avoid race conditions.
 	var successCount uint64
@@ -55,11 +63,11 @@ func main() {
 	start := time.Now()
 
 	// Launch the worker pool.
-	for i := 0; i < workers; i++ {
+	for i := 0; i < cfg.Workers; i++ {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			runWorker(ctx, client, id, &successCount, &failureCount)
+			runWorker(ctx, client, id, &successCount, &failureCount, logger)
 		}(i)
 	}
 
@@ -79,30 +87,35 @@ func main() {
 }
 
 // runWorker loops and sends requests until the context is done.
-func runWorker(ctx context.Context, client pb.IngestionClient, id int, success, failure *uint64) {
-	// Pre-allocate the request object to minimize memory allocation in the loop.
+func runWorker(ctx context.Context, client pb.IngestionClient, id int, success, failure *uint64, logger *slog.Logger) {
+	// Ensure uniqueness across workers.
+	rng := rand.New(rand.NewSource(time.Now().UnixNano() + int64(id)))
+
+	// Pre-allocate request to reduce GC pressure
 	req := &pb.EventRequest{
 		DeviceId: fmt.Sprintf("worker-%d", id),
-		Value:    42.0,
 	}
 
 	for {
 		select {
 		case <-ctx.Done():
-			// The test duration has passed, stop working.
 			return
 		default:
-			// Update the timestamp for the new request.
-			req.Timestamp = time.Now().UnixMicro()
-
-			resp, err := client.SendEvent(context.Background(), req)
-
-			if err != nil {
-				atomic.AddUint64(failure, 1)
-				continue
+			// 10% chance to send a negative value (Invalid)
+			// 90% chance to send a positive value (Valid)
+			if rng.Float32() < 0.1 {
+				req.Value = -10.0 // this wil go into the DLQ
+				logger.Info("Injecting poison pill", "worker", id)
+			} else {
+				req.Value = rng.Float32() * 100
 			}
 
-			if !resp.Success {
+			req.Timestamp = time.Now().UnixMicro()
+
+			// Send Request
+			resp, err := client.SendEvent(context.Background(), req)
+
+			if err != nil || !resp.Success {
 				atomic.AddUint64(failure, 1)
 				continue
 			}

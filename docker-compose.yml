@@ -41,10 +41,8 @@ services:
       - "50051:50051"
       # Expose Metrics/Pprof port
       - "2112:2112" 
-    environment:
-      - KAFKA_BROKERS=kafka:29092
-      - KAFKA_TOPIC=pulse-events
-      - APP_PORT=50051
+    env_file:
+      - .env
     depends_on:
       kafka:
         condition: service_healthy
@@ -57,10 +55,8 @@ services:
     container_name: processor
     ports:
       - "2113:2112" 
-    environment:
-      - KAFKA_BROKERS=kafka:29092
-      - KAFKA_TOPIC=pulse-events
-      - REDIS_URL=redis:6379
+    env_file:
+      - .env
     depends_on:
       kafka:
         condition: service_healthy
@@ -75,10 +71,8 @@ services:
     container_name: loadgen
     # we run the loadgen on demand
     profiles: ["tools"]
-    environment:
-      - SERVER_ADDR=server:50051
-      - WORKERS=5
-      - DURATION=30s
+    env_file:
+      - .env
 
   prometheus:
     image: prom/prometheus:latest
@@ -97,8 +91,8 @@ services:
     container_name: grafana
     ports:
       - "3000:3000" # Grafana Dashboard
-    environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+    env_file:
+      - .env
     volumes:
       - grafana_data:/var/lib/grafana
     depends_on:
