@@ -6,8 +6,11 @@ import (
 	"log/slog"
 
 	pb "pulse/api/gen"
+	"pulse/internal/storage"
 
 	"github.com/IBM/sarama"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // IngestionService implements the gRPC IngestionServer interface.
@@ -17,15 +20,17 @@ type IngestionService struct {
 	logger   *slog.Logger
 	producer sarama.AsyncProducer //kafka producer
 	topic    string
+	store    *storage.RedisStore
 }
 
 // NewIngestionService creates a new instance of the service.
 // This factory pattern allows us to inject dependencies like the logger.
-func NewIngestionService(logger *slog.Logger, producer sarama.AsyncProducer, topic string) *IngestionService {
+func NewIngestionService(logger *slog.Logger, producer sarama.AsyncProducer, topic string, store *storage.RedisStore) *IngestionService {
 	return &IngestionService{
 		logger:   logger,
 		producer: producer,
 		topic:    topic,
+		store:    store,
 	}
 }
 
@@ -56,4 +61,21 @@ func (s *IngestionService) SendEvent(ctx context.Context, in *pb.EventRequest) (
 		s.logger.Warn("kafka buffer full - dropping message")
 		return &pb.EventResponse{Success: false}, nil
 	}
+}
+
+func (s *IngestionService) GetDeviceStats(ctx context.Context, req *pb.DeviceStatsRequest) (*pb.DeviceStatsResponse, error) {
+	if req.DeviceId == "" {
+		return nil, status.Error(codes.InvalidArgument, "device_id is required")
+	}
+
+	count, err := s.store.GetCount(ctx, req.DeviceId)
+	if err != nil {
+		s.logger.Error("failed to fetch stats", "device_id", req.DeviceId, "error", err)
+		return nil, status.Error(codes.Internal, "failed to retrieve data")
+	}
+
+	return &pb.DeviceStatsResponse{
+		DeviceId:    req.DeviceId,
+		TotalEvents: count,
+	}, nil
 }

@@ -7,13 +7,12 @@ import (
 	"os/signal"
 	"syscall"
 
-	pb "pulse/api/gen"
 	"pulse/internal/config"
 	"pulse/internal/kafka"
 	"pulse/internal/observability"
+	"pulse/internal/server"
 	"pulse/internal/service"
-
-	"google.golang.org/grpc"
+	"pulse/internal/storage"
 )
 
 func main() {
@@ -28,7 +27,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	//create kafka producer
+	// Create kafka producer
 	producer, err := kafka.InitProducer(cfg.KafkaBrokers, logger)
 	if err != nil {
 		logger.Error("failed to initialize kafka", "error", err)
@@ -36,25 +35,23 @@ func main() {
 	}
 	defer producer.Close()
 
-	// Start Prometeus setup
-	// interceptors automatically measure traffic
-	unaryInt, streamInt := observability.GetInterceptors()
-
-	// create gRPC server with injected interceptors
-	grpcServer := grpc.NewServer(
-		grpc.UnaryInterceptor(unaryInt),
-		grpc.StreamInterceptor(streamInt),
-	)
-
-	observability.RegisterPrometheus(grpcServer)
+	// Create redis connection
+	store, err := storage.NewRedisStore(cfg.RedisUrl)
+	if err != nil {
+		logger.Error("failed to connect to redis", "error", err)
+		os.Exit(1)
+	}
+	defer store.Close()
 
 	// start http server for Prometheus
 	observability.StartMetricsServer(cfg.MetricsPort, nil, logger)
 	// End Prometeus setup
 
 	// Initialize our business logic service and register it with the gRPC server.
-	ingestionService := service.NewIngestionService(logger, producer, cfg.KafkaTopic)
-	pb.RegisterIngestionServer(grpcServer, ingestionService)
+	ingestionService := service.NewIngestionService(logger, producer, cfg.KafkaTopic, store)
+
+	// Start gRPC server
+	grpcServer := server.NewGRPCServer(ingestionService, logger)
 
 	listener, err := net.Listen("tcp", cfg.AppPort)
 	if err != nil {

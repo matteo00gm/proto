@@ -10,6 +10,8 @@ option go_package = "pulse/api/gen";
 service Ingestion {
   // SendEvent transmits a single telemetry event to the server.
   rpc SendEvent (EventRequest) returns (EventResponse);
+  // GetDeviceStats is used to read from Redis
+  rpc GetDeviceStats (DeviceStatsRequest) returns (DeviceStatsResponse);
 }
 
 // EventRequest represents a single data point from a device.
@@ -22,4 +24,13 @@ message EventRequest {
 // EventResponse acknowledges that the event was received.
 message EventResponse {
   bool success = 1;
+}
+
+message DeviceStatsRequest {
+  string device_id = 1;
+}
+
+message DeviceStatsResponse {
+  string device_id = 1;
+  int64 total_events = 2;
 }

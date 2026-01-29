@@ -11,6 +11,7 @@ import (
 
 type Config struct {
 	AppPort            string
+	HttpPort           string
 	MetricsPort        string
 	KafkaBrokers       []string
 	KafkaTopic         string
@@ -33,6 +34,7 @@ func Load() (*Config, error) {
 	kafkaBrokers := strings.Split(brokersStr, ",")
 
 	appPort := getEnv("APP_PORT", ":50051")
+	httpPort := getEnv("HTTP_PORT", ":8080")
 	kafkaTopic := getEnv("KAFKA_TOPIC", "pulse_events")
 	kafkaDlqTopic := getEnv("KAFKA_DLQ_TOPIC", "pulse_events_dlq")
 	redisUrl := getEnv("REDIS_URL", "localhost:6379")
@@ -44,6 +46,7 @@ func Load() (*Config, error) {
 
 	return &Config{
 		AppPort:            appPort,
+		HttpPort:           httpPort,
 		MetricsPort:        metricsPort,
 		KafkaBrokers:       kafkaBrokers,
 		KafkaTopic:         kafkaTopic,

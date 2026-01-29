@@ -97,6 +97,20 @@ services:
       - grafana_data:/var/lib/grafana
     depends_on:
       - prometheus
+  
+  api:
+    build:
+      context: .
+      args:
+        SERVICE: api
+    container_name: pulse-api
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_started
 
 volumes:
   redis_data:
