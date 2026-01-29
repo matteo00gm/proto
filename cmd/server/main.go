@@ -28,20 +28,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	//kafka producer
-	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
+	//create kafka producer
+	producer, err := kafka.InitProducer(cfg.KafkaBrokers, logger)
 	if err != nil {
 		logger.Error("failed to initialize kafka", "error", err)
 		os.Exit(1)
 	}
 	defer producer.Close()
-
-	// handle producer errors
-	go func() {
-		for err := range producer.Errors() {
-			logger.Error("kafka write error", "err", err)
-		}
-	}()
 
 	// Start Prometeus setup
 	// interceptors automatically measure traffic

@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/IBM/sarama"
@@ -9,7 +10,7 @@ import (
 
 // NewProducer creates and configures a Kafka AsyncProducer.
 // It encapsulates all the configuration logic (batching, timeouts, etc).
-func NewProducer(brokers []string) (sarama.AsyncProducer, error) {
+func newProducer(brokers []string) (sarama.AsyncProducer, error) {
 	config := sarama.NewConfig()
 
 	// Fire and Forget
@@ -32,6 +33,23 @@ func NewProducer(brokers []string) (sarama.AsyncProducer, error) {
 		// Wrap the error so we know WHERE it failed
 		return nil, fmt.Errorf("kafka connection failed: %w", err)
 	}
+
+	return producer, nil
+}
+
+func InitProducer(brokers []string, logger *slog.Logger) (sarama.AsyncProducer, error) {
+	// Create Kafka Producer
+	producer, err := newProducer(brokers)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create kafka producer: %w", err)
+	}
+
+	// handle producer errors
+	go func() {
+		for err := range producer.Errors() {
+			logger.Error("kafka write error", "error", err)
+		}
+	}()
 
 	return producer, nil
 }
